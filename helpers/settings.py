@@ -1,4 +1,7 @@
 import base64
+from contextlib import contextmanager
+from contextvars import ContextVar, Token
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -7,11 +10,13 @@ import subprocess
 from typing import Any, Literal, TypedDict, cast, TypeVar
 
 import models
-from helpers import runtime, whisper, defer, git, subagents
+import pytz  # type: ignore
+from helpers import runtime, defer, git, subagents
 from . import files, dotenv
 from helpers.print_style import PrintStyle
 from helpers.providers import get_providers, FieldOption as ProvidersFO
 from helpers.secrets import get_default_secrets_manager
+from helpers.errors import RepairableException
 from helpers import dirty_json
 from helpers.notification import NotificationManager, NotificationType, NotificationPriority
 
@@ -55,6 +60,10 @@ class Settings(TypedDict):
 
     agent_profile: str
     agent_knowledge_subdir: str
+    max_consecutive_unusable_responses: int
+    timezone: str
+    time_format: str
+    ui_control_visibility: dict[str, dict[str, bool]]
 
     workdir_path: str
     workdir_show: bool
@@ -63,6 +72,16 @@ class Settings(TypedDict):
     workdir_max_folders: int
     workdir_max_lines: int
     workdir_gitignore: str
+    remote_tree_inherit: bool
+    remote_tree_max_depth: int
+    remote_tree_max_files: int
+    remote_tree_max_folders: int
+    remote_tree_max_lines: int
+    file_browser_remember_last_directory: bool
+    file_browser_max_text_size_mb: int
+    file_browser_max_transfer_size_mb: int
+    file_browser_max_extract_size_mb: int
+    file_browser_max_archive_entries: int
 
     api_keys: dict[str, str]
 
@@ -78,14 +97,6 @@ class Settings(TypedDict):
     websocket_server_restart_enabled: bool
     uvicorn_access_logs_enabled: bool
 
-    stt_model_size: str
-    stt_language: str
-    stt_silence_threshold: float
-    stt_silence_duration: int
-    stt_waiting_timeout: int
-
-    tts_kokoro: bool
-
     mcp_servers: str
     mcp_client_init_timeout: int
     mcp_client_tool_timeout: int
@@ -95,7 +106,7 @@ class Settings(TypedDict):
     a2a_server_enabled: bool
 
     variables: str
-    secrets: str
+    secrets: str | None
 
     # LiteLLM global kwargs applied to all model calls
     litellm_global_kwargs: dict[str, Any]
@@ -151,7 +162,8 @@ class SettingsOutputAdditional(TypedDict):
     embedding_providers: list[ModelProvider]
     agent_subdirs: list[FieldOption]
     knowledge_subdirs: list[FieldOption]
-    stt_models: list[FieldOption]
+    timezones: list[FieldOption]
+    resolved_timezone: str
     is_dockerized: bool
     runtime_settings: dict[str, Any]
 
@@ -163,10 +175,26 @@ class SettingsOutput(TypedDict):
 
 PASSWORD_PLACEHOLDER = "****PSWD****"
 API_KEY_PLACEHOLDER = "************"
+TIMEZONE_AUTO = "auto"
+TIME_FORMAT_12H = "12h"
+TIME_FORMAT_24H = "24h"
+UI_CONTROL_VISIBILITY_DEFAULTS = {
+    "projectSelector": {"mobile": True, "desktop": True},
+    "time": {"mobile": False, "desktop": True},
+    "connectionStatus": {"mobile": True, "desktop": True},
+    "contextWindowUsage": {"mobile": True, "desktop": True},
+    "rightCanvasRail": {"mobile": True, "desktop": True},
+}
 
 SETTINGS_FILE = files.get_abs_path("usr/settings.json")
 _settings: Settings | None = None
+_settings_version_cache: ContextVar[dict[str, str] | None] = ContextVar(
+    "settings_version_cache", default=None
+)
 _runtime_settings_snapshot: Settings | None = None
+_prompt_settings_snapshot: ContextVar[Settings | None] = ContextVar(
+    "prompt_settings_snapshot", default=None
+)
 
 OptionT = TypeVar("OptionT", bound=FieldOption)
 
@@ -184,6 +212,70 @@ def _ensure_option_present(options: list[OptionT] | None, current_value: str | N
     opts.insert(0, cast(OptionT, {"value": current_value, "label": current_value}))
     return opts
 
+
+def _is_valid_timezone(value: str) -> bool:
+    try:
+        pytz.timezone(value)
+        return True
+    except pytz.exceptions.UnknownTimeZoneError:
+        return False
+
+
+def _normalize_timezone_setting(value: Any, default: str = TIMEZONE_AUTO) -> str:
+    timezone = str(value or "").strip()
+    if timezone.lower() == TIMEZONE_AUTO:
+        return TIMEZONE_AUTO
+    if _is_valid_timezone(timezone):
+        return timezone
+    return default if default == TIMEZONE_AUTO or _is_valid_timezone(default) else TIMEZONE_AUTO
+
+
+def _normalize_time_format(value: Any, default: str = TIME_FORMAT_12H) -> str:
+    time_format = str(value or "").strip().lower()
+    if time_format in {TIME_FORMAT_12H, TIME_FORMAT_24H}:
+        return time_format
+    return default if default in {TIME_FORMAT_12H, TIME_FORMAT_24H} else TIME_FORMAT_12H
+
+
+def _normalize_ui_control_visibility(value: Any) -> dict[str, dict[str, bool]]:
+    submitted = value if isinstance(value, dict) else {}
+    normalized = {}
+    defaults = {
+        **{control: {"mobile": True, "desktop": True} for control in submitted
+           if isinstance(control, str) and control.startswith("canvas:") and len(control) > 7},
+        **UI_CONTROL_VISIBILITY_DEFAULTS,
+    }
+    for control, devices in defaults.items():
+        submitted_devices = submitted.get(control, {})
+        if not isinstance(submitted_devices, dict):
+            submitted_devices = {}
+        normalized[control] = {
+            device: submitted_devices.get(device)
+            if isinstance(submitted_devices.get(device), bool)
+            else default
+            for device, default in devices.items()
+        }
+    return normalized
+
+
+def _resolve_runtime_timezone(setting_value: str, browser_timezone: str | None = None) -> str:
+    if setting_value == TIMEZONE_AUTO:
+        candidate = str(browser_timezone or "").strip()
+        if _is_valid_timezone(candidate):
+            return candidate
+        try:
+            from helpers.localization import Localization
+
+            return Localization.get().get_timezone()
+        except Exception:
+            return "UTC"
+    return _normalize_timezone_setting(setting_value, default="UTC")
+
+
+def _timezone_options() -> list[FieldOption]:
+    return [{"value": timezone, "label": timezone} for timezone in pytz.common_timezones]
+
+
 def convert_out(settings: Settings) -> SettingsOutput:
     out = SettingsOutput(
         settings = settings.copy(),
@@ -191,19 +283,17 @@ def convert_out(settings: Settings) -> SettingsOutput:
             chat_providers=get_providers("chat"),
             embedding_providers=get_providers("embedding"),
             is_dockerized=runtime.is_dockerized(),
-            agent_subdirs=[{"value": item["key"], "label": item["label"]}
-                for item in subagents.get_all_agents_list()
-                if item["key"] != "_example"],
+            agent_subdirs=[
+                {"value": key, "label": item.title or key}
+                for key, item in sorted(
+                    subagents.get_available_agents_dict(None).items()
+                )
+                if key != "default"
+            ],
             knowledge_subdirs=[{"value": subdir, "label": subdir}
                 for subdir in files.get_subdirectories("knowledge", exclude="default")],
-            stt_models=[
-                {"value": "tiny", "label": "Tiny (39M, English)"},
-                {"value": "base", "label": "Base (74M, English)"},
-                {"value": "small", "label": "Small (244M, English)"},
-                {"value": "medium", "label": "Medium (769M, English)"},
-                {"value": "large", "label": "Large (1.5B, Multilingual)"},
-                {"value": "turbo", "label": "Turbo (Multilingual)"},
-            ],
+            timezones=_timezone_options(),
+            resolved_timezone="UTC",
             runtime_settings={},
         ),
     )
@@ -223,15 +313,24 @@ def convert_out(settings: Settings) -> SettingsOutput:
         ),
     }
 
-    additional["agent_subdirs"] = _ensure_option_present(additional.get("agent_subdirs"), current.get("agent_profile"))
+    current_profile = current.get("agent_profile")
+    if current_profile and current_profile != "default" and not any(
+        option["value"] == current_profile
+        for option in additional["agent_subdirs"]
+    ):
+        additional["agent_subdirs"].append(
+            {"value": current_profile, "label": f"{current_profile} (unavailable)"}
+        )
     additional["knowledge_subdirs"] = _ensure_option_present(additional.get("knowledge_subdirs"), current.get("agent_knowledge_subdir"))
-    additional["stt_models"] = _ensure_option_present(additional.get("stt_models"), current.get("stt_model_size"))
+    if current.get("timezone") != TIMEZONE_AUTO:
+        additional["timezones"] = _ensure_option_present(additional.get("timezones"), current.get("timezone"))
+    additional["resolved_timezone"] = _resolve_runtime_timezone(current.get("timezone", TIMEZONE_AUTO))
 
     # masked api keys
     providers = get_providers("chat") + get_providers("embedding")
     for provider in providers:
         provider_name = provider["value"]
-        api_key = settings["api_keys"].get(provider_name, models.get_api_key(provider_name))
+        api_key = settings["api_keys"].get(provider_name, models.get_api_key_raw(provider_name))
         settings["api_keys"][provider_name] = API_KEY_PLACEHOLDER if api_key and api_key != "None" else ""
 
     # load auth from dotenv
@@ -248,10 +347,7 @@ def convert_out(settings: Settings) -> SettingsOutput:
 
     #secrets
     secrets_manager = get_default_secrets_manager()
-    try:
-        out["settings"]["secrets"] = secrets_manager.get_masked_secrets()
-    except Exception:
-        out["settings"]["secrets"] = ""
+    out["settings"]["secrets"] = secrets_manager.get_masked_secrets()
 
     # mask API keys before sending to frontend
     if isinstance(out["settings"].get("api_keys"), dict):
@@ -267,7 +363,7 @@ def convert_out(settings: Settings) -> SettingsOutput:
     return out
 
 def _get_api_key_field(settings: Settings, provider: str, title: str) -> SettingsField:
-    key = settings["api_keys"].get(provider, models.get_api_key(provider))
+    key = settings["api_keys"].get(provider, models.get_api_key_raw(provider))
     # For API keys, use simple asterisk placeholder for existing keys
     return {
         "id": f"api_key_{provider}",
@@ -301,10 +397,27 @@ def get_settings() -> Settings:
     return norm
 
 
+def get_settings_for_prompt() -> Settings:
+    if (snapshot := _prompt_settings_snapshot.get()) is not None:
+        return deepcopy(snapshot)
+    return get_settings()
+
+
+def begin_prompt_settings_snapshot() -> Token:
+    return _prompt_settings_snapshot.set(get_settings())
+
+
+def end_prompt_settings_snapshot(token: Token) -> None:
+    _prompt_settings_snapshot.reset(token)
+
+
 def reload_settings() -> Settings:
     global _settings
     _settings = None
-    return get_settings()
+    current = get_settings()
+    if _prompt_settings_snapshot.get() is not None:
+        _prompt_settings_snapshot.set(deepcopy(current))
+    return current
 
 
 def set_runtime_settings_snapshot(settings: Settings) -> None:
@@ -312,13 +425,26 @@ def set_runtime_settings_snapshot(settings: Settings) -> None:
     _runtime_settings_snapshot = settings.copy()
 
 
-def set_settings(settings: Settings, apply: bool = True):
+@contextmanager
+def version_cache_scope(version: str | None = None):
+    cached = {"version": version or _get_version()}
+    token = _settings_version_cache.set(cached)
+    try:
+        yield
+    finally:
+        # Expire the cache in inherited task contexts too.
+        cached.clear()
+        _settings_version_cache.reset(token)
+
+
+def set_settings(settings: Settings, apply: bool = True, browser_timezone: str | None = None):
     global _settings
     previous = _settings
     _settings = normalize_settings(settings)
     _write_settings_file(_settings)
     if apply:
-        _apply_settings(previous)
+        with version_cache_scope(_settings["version"]):
+            _apply_settings(previous, browser_timezone)
     return reload_settings()
 
 
@@ -352,6 +478,10 @@ def normalize_settings(settings: Settings) -> Settings:
     for key, value in default.items():
         if key not in copy:
             copy[key] = value
+        elif key == "secrets" and copy[key] is None:
+            continue  # Unavailable secrets must not become an empty or literal "None" submission.
+        elif key.startswith("remote_tree_max_"):
+            continue
         else:
             try:
                 copy[key] = type(value)(copy[key])  # type: ignore
@@ -360,8 +490,30 @@ def normalize_settings(settings: Settings) -> Settings:
             except (ValueError, TypeError):
                 copy[key] = value  # make default instead
 
+    copy["file_browser_max_text_size_mb"] = max(1, min(100, copy["file_browser_max_text_size_mb"]))
+    copy["file_browser_max_transfer_size_mb"] = max(1, copy["file_browser_max_transfer_size_mb"])
+    copy["file_browser_max_extract_size_mb"] = max(1, copy["file_browser_max_extract_size_mb"])
+    copy["file_browser_max_archive_entries"] = max(1, copy["file_browser_max_archive_entries"])
+    copy["remote_tree_inherit"] = settings.get("remote_tree_inherit", default["remote_tree_inherit"]) is not False
+    for suffix in ("max_depth", "max_files", "max_folders", "max_lines"):
+        key = f"remote_tree_{suffix}"
+        raw = settings.get(key, default[key])
+        try:
+            value = int(raw) if type(raw) in (int, str) else -1
+        except ValueError:
+            value = -1
+        copy[key] = value if value >= 0 else default[key]
+    if copy["agent_profile"] == "default":
+        copy["agent_profile"] = "agent0"
+
     # mcp server token is set automatically
     copy["mcp_server_token"] = create_auth_token()
+    copy["max_consecutive_unusable_responses"] = max(
+        1, copy["max_consecutive_unusable_responses"]
+    )
+    copy["timezone"] = _normalize_timezone_setting(copy.get("timezone"), default["timezone"])
+    copy["time_format"] = _normalize_time_format(copy.get("time_format"), default["time_format"])
+    copy["ui_control_visibility"] = _normalize_ui_control_visibility(copy.get("ui_control_visibility"))
 
     return copy
 
@@ -380,7 +532,7 @@ def _load_sensitive_settings(settings: Settings):
     providers = get_providers("chat") + get_providers("embedding")
     for provider in providers:
         provider_name = provider["value"]
-        api_key = settings["api_keys"].get(provider_name) or models.get_api_key(provider_name)
+        api_key = settings["api_keys"].get(provider_name) or models.get_api_key_raw(provider_name)
         if api_key and api_key != "None":
             settings["api_keys"][provider_name] = api_key
 
@@ -394,8 +546,8 @@ def _load_sensitive_settings(settings: Settings):
     secrets_manager = get_default_secrets_manager()
     try:
         settings["secrets"] = secrets_manager.read_secrets_raw()
-    except Exception:
-        settings["secrets"] = ""
+    except RepairableException:
+        settings["secrets"] = None
 
 
 def _read_settings_file() -> Settings | None:
@@ -441,9 +593,9 @@ def _write_sensitive_settings(settings: Settings):
             set_root_password(settings["root_password"])
 
     # Handle secrets separately - merge with existing preserving comments/order and support deletions
-    secrets_manager = get_default_secrets_manager()
     submitted_content = settings["secrets"]
-    secrets_manager.save_secrets_with_merge(submitted_content)
+    if submitted_content is not None:
+        get_default_secrets_manager().save_secrets_with_merge(submitted_content)
 
 
 
@@ -457,6 +609,14 @@ def get_default_settings() -> Settings:
         root_password="",
         agent_profile=get_default_value("agent_profile", "agent0"),
         agent_knowledge_subdir=get_default_value("agent_knowledge_subdir", "custom"),
+        max_consecutive_unusable_responses=get_default_value(
+            "max_consecutive_unusable_responses", 5
+        ),
+        timezone=_normalize_timezone_setting(get_default_value("timezone", TIMEZONE_AUTO)),
+        time_format=_normalize_time_format(get_default_value("time_format", TIME_FORMAT_12H)),
+        ui_control_visibility=_normalize_ui_control_visibility(
+            get_default_value("ui_control_visibility", UI_CONTROL_VISIBILITY_DEFAULTS)
+        ),
         workdir_path=get_default_value("workdir_path", files.get_abs_path_dockerized("usr/workdir")),
         workdir_show=get_default_value("workdir_show", True),
         workdir_max_depth=get_default_value("workdir_max_depth", 5),
@@ -464,18 +624,25 @@ def get_default_settings() -> Settings:
         workdir_max_folders=get_default_value("workdir_max_folders", 20),
         workdir_max_lines=get_default_value("workdir_max_lines", 250),
         workdir_gitignore=get_default_value("workdir_gitignore", gitignore),
+        remote_tree_inherit=get_default_value("remote_tree_inherit", True),
+        remote_tree_max_depth=get_default_value("remote_tree_max_depth", get_default_value("workdir_max_depth", 5)),
+        remote_tree_max_files=get_default_value("remote_tree_max_files", get_default_value("workdir_max_files", 20)),
+        remote_tree_max_folders=get_default_value("remote_tree_max_folders", get_default_value("workdir_max_folders", 20)),
+        remote_tree_max_lines=get_default_value("remote_tree_max_lines", get_default_value("workdir_max_lines", 250)),
+        file_browser_remember_last_directory=get_default_value(
+            "file_browser_remember_last_directory",
+            True,
+        ),
+        file_browser_max_text_size_mb=get_default_value("file_browser_max_text_size_mb", 10),
+        file_browser_max_transfer_size_mb=get_default_value("file_browser_max_transfer_size_mb", 100),
+        file_browser_max_extract_size_mb=get_default_value("file_browser_max_extract_size_mb", 100),
+        file_browser_max_archive_entries=get_default_value("file_browser_max_archive_entries", 1000),
         rfc_auto_docker=get_default_value("rfc_auto_docker", True),
         rfc_url=get_default_value("rfc_url", "localhost"),
         rfc_password="",
         rfc_port_http=get_default_value("rfc_port_http", 55080),
         websocket_server_restart_enabled=get_default_value("websocket_server_restart_enabled", True),
         uvicorn_access_logs_enabled=get_default_value("uvicorn_access_logs_enabled", False),
-        stt_model_size=get_default_value("stt_model_size", "base"),
-        stt_language=get_default_value("stt_language", "en"),
-        stt_silence_threshold=get_default_value("stt_silence_threshold", 0.3),
-        stt_silence_duration=get_default_value("stt_silence_duration", 1000),
-        stt_waiting_timeout=get_default_value("stt_waiting_timeout", 2000),
-        tts_kokoro=get_default_value("tts_kokoro", True),
         mcp_servers=get_default_value("mcp_servers", '{\n    "mcpServers": {}\n}'),
         mcp_client_init_timeout=get_default_value("mcp_client_init_timeout", 10),
         mcp_client_tool_timeout=get_default_value("mcp_client_tool_timeout", 120),
@@ -490,26 +657,68 @@ def get_default_settings() -> Settings:
     )
 
 
-def _apply_settings(previous: Settings | None):
+def _apply_timezone_setting(previous: Settings | None, browser_timezone: str | None = None) -> None:
+    if not _settings:
+        return
+
+    from helpers.localization import Localization
+
+    localization = Localization.get()
+    previous_timezone = localization.get_timezone()
+    target_timezone = _resolve_runtime_timezone(_settings["timezone"], browser_timezone)
+    if (
+        previous
+        and _settings["timezone"] == previous.get("timezone")
+        and _settings["timezone"] != TIMEZONE_AUTO
+        and previous_timezone == target_timezone
+    ):
+        return
+
+    localization.set_timezone(target_timezone)
+    current_timezone = localization.get_timezone()
+    if current_timezone == previous_timezone:
+        return
+
+    try:
+        from helpers import plugins
+
+        plugins.call_plugin_hook(
+            "_office",
+            "timezone_changed",
+            None,
+            previous_timezone=previous_timezone,
+            timezone=current_timezone,
+        )
+    except Exception:
+        return
+
+
+def _apply_settings(previous: Settings | None, browser_timezone: str | None = None):
     global _settings
     if _settings:
-        from agent import AgentContext
+        _apply_timezone_setting(previous, browser_timezone)
+
+        from agent import Agent, AgentContext
         from initialize import initialize_agent
 
-        config = initialize_agent()
         for ctx in AgentContext.all():
-            ctx.config = config  # reinitialize context config with new settings
-            # apply config to agents
+            profile = str(
+                getattr(ctx.config, "profile", "") or _settings["agent_profile"]
+            )
+            ctx.config = initialize_agent(override_settings={"agent_profile": profile})
             agent = ctx.agent0
             while agent:
-                agent.config = ctx.config
-                agent = agent.get_data(agent.DATA_NAME_SUBORDINATE)
-
-        # reload whisper model if necessary
-        if not previous or _settings["stt_model_size"] != previous["stt_model_size"]:
-            task = defer.DeferredTask().start_task(
-                whisper.preload, _settings["stt_model_size"]
-            )  # TODO overkill, replace with background task
+                agent_profile = str(
+                    getattr(getattr(agent, "config", None), "profile", "") or profile
+                )
+                agent.config = (
+                    ctx.config
+                    if agent is ctx.agent0 and agent_profile == profile
+                    else initialize_agent(
+                        override_settings={"agent_profile": agent_profile}
+                    )
+                )
+                agent = agent.get_data(Agent.DATA_NAME_SUBORDINATE)
 
         # update mcp settings if necessary
         if not previous or _settings["mcp_servers"] != previous["mcp_servers"]:
@@ -565,7 +774,7 @@ def _apply_settings(previous: Settings | None):
                 )
 
             task2 = defer.DeferredTask().start_task(
-                update_mcp_settings, config.mcp_servers
+                update_mcp_settings, _settings["mcp_servers"]
             )  # TODO overkill, replace with background task
 
         # update token in mcp server
@@ -672,4 +881,4 @@ def create_auth_token() -> str:
 
 
 def _get_version():
-    return git.get_version()
+    return (_settings_version_cache.get() or {}).get("version") or git.get_version()

@@ -1,9 +1,14 @@
 # Quick Start
-This guide provides a quick introduction to using Agent Zero. We'll cover the recommended install path and running your first Skill.
 
-## Installation (recommended)
+Start Agent Zero, open the Web UI, and give it a small, concrete job. If models
+need setup, Agent Zero keeps your first message while you configure them.
 
-Run one command; the script handles Docker, image pull, and container setup.
+## Install and open Agent Zero
+
+Use [A0 Launcher](guides/launcher.md) for guided desktop setup. It can prepare
+the local runtime, install Agent Zero, and open local or remote Instances.
+
+For a terminal installation, use A0 Install:
 
 **macOS / Linux:**
 ```bash
@@ -15,76 +20,126 @@ curl -fsSL https://bash.agent-zero.ai | bash
 irm https://ps.agent-zero.ai | iex
 ```
 
-Follow the CLI prompts for port and authentication, complete onboarding, then open the Web UI URL from the terminal.
+Follow the installer prompts for port and authentication. Open the Web UI URL
+shown by Launcher or the terminal. See the [Installation Guide](setup/installation.md)
+for downloads, direct Docker, shared folders, and updates.
+
+## Send your first message
+
+The welcome screen has a message box. Type a request there and press Enter;
+Agent Zero creates the chat for you. **New Chat** in the sidebar also starts a
+fresh conversation.
+
+![Welcome screen with a message box and Quick Actions](res/usage/webui/welcome-start.png)
+
+Try a small task with an obvious result:
+
+```text
+Create a one-page Markdown plan for a 15-minute team kickoff.
+Include a goal, three agenda items, and next steps.
+Save it as /a0/usr/workdir/docs-demo-20261030/kickoff-plan.md.
+```
+
+If models are not configured, the chat offers **Cloud provider**, **AI account**,
+or **Local model**. Choose a path and set the Main and Utility models. If your
+provider is missing, use the provider-plugin link. The [Codex guide](guides/codex.md)
+covers ChatGPT account sign-in; the [OpenCode Go guide](guides/opencode.md)
+covers installing a provider plugin.
+
+Click **Finish setup**, then **Continue** to close the wizard. Agent Zero
+resumes the message it was holding in the same chat; you do not need to send
+it again. See [First-Run Onboarding](guides/onboarding.md) for the full walkthrough.
 
 > [!TIP]
-> To update later, open **Settings UI → Update tab → Open Self Update** (see [How to Update](setup/installation.md#how-to-update-agent-zero)). Backups are automatically managed internally.
+> If the welcome message box is hidden, use **Show all dismissed** at the bottom
+> of Welcome. See [Customize Welcome](guides/usage.md#customize-welcome).
 
-> [!NOTE]
-> For manual Docker Desktop setup, volume mapping, and platform-specific detail, see the [Installation Guide](setup/installation.md#manual-installation-advanced).
+## Follow the work and open the result
 
-### Open the Web UI and configure your API key
+Watch the response and expand tool rows when you want to see what Agent Zero
+did. The example below writes a Markdown plan and returns a link to the file.
 
-Open your browser and navigate to `http://localhost:<PORT>`. The Web UI will show the onboarding banner. Click Start Onboarding to set your AI models and API key.
+![A completed kickoff plan with tool activity and a link to the Markdown file](res/usage/webui/first-task-current.png)
 
-![Agent Zero Web UI](res/setup/6-docker-a0-running-new.png)
+Open the returned file link to check the plan. If no reply arrives, check that
+setup finished and read any provider error in the chat. If the agent replies
+but does not provide a file, ask it to save the plan and return the link.
 
-Click **Add your API key** to open Settings and configure:
+Use **Pause Agent** and **Resume Agent** to pause and continue a conversation.
+Messages sent during a run enter its queue; use **Send now** on a queued item
+when you want to send that correction immediately. The
+[Usage Guide](guides/usage.md#while-agent-zero-is-working) explains the queue,
+Stop, Nudge, and other controls.
 
-- **Default Provider:** OpenRouter (supports most models with a single API key)
-- **Alternative Providers:** Anthropic, OpenAI, Ollama/LM Studio (local models), and many others
-- **Model Selection:** Choose your chat model (e.g., `anthropic/claude-sonnet-4-6` for OpenRouter)
+## Optional: work on files on your computer
 
-> [!NOTE]
-> Agent Zero supports any LLM provider, including local models via Ollama. For detailed provider configuration and local model setup, see the [Installation Guide](setup/installation.md#choosing-your-llms).
+Agent Zero normally works inside its container. To give it access to host
+files, use Launcher [Host access](guides/launcher.md#host-access), the
+[A0 CLI Connector](guides/a0-cli-connector.md), or an explicitly shared
+[local folder](guides/local-folders.md).
 
-### Start your first chat
+Launcher maintains its supporting CLI. For terminal chat or a connection from
+another computer, run the A0 CLI installer on that computer:
 
-Once configured, you'll see the Agent Zero dashboard with access to:
+**macOS / Linux:**
+```bash
+curl -LsSf https://cli.agent-zero.ai/install.sh | sh
+```
 
-- **Projects** - organize your work into projects
-- **Memory** - open the memory dashboard
-- **Scheduler** - create and manage planned tasks
-- **Files** - open the File Browser
-- **Settings** - configure models and preferences
-- **System Stats** - monitor resource usage
+**Windows (PowerShell):**
+```powershell
+irm https://cli.agent-zero.ai/install.ps1 | iex
+```
 
-Click **New Chat** to start creating with Agent Zero!
-
-![Agent Zero Dashboard](res/quickstart/ui_newchat1.png)
-
-> [!TIP]
-> The Web UI provides a comprehensive chat actions dropdown with options for managing conversations, including creating new chats, resetting, saving/loading, and many more advanced features. Chats are saved in JSON format in the `/usr/chats` directory.
->
-> ![Chat Actions Dropdown](res/quickstart/ui_chat_management.png)
-
----
-
-## Example Interaction
-Let's ask Agent Zero to use one of the built-in skills. Here's how:
-
-1. Type "Activate your brainstorming skill" in the chat input field and press Enter or click the send button.
-2. Agent Zero will process your request. You'll see its thoughts and tool calls in the UI.
-3. The agent will acknowledge the skill activation and ask you for a follow-up on the brainstorming request.
-
-Here's an example of what you might see in the Web UI at step 3:
-
-![1](res/quickstart/image-24.png)
+Then run `a0` and connect to your running Agent Zero instance. The
+[connector guide](guides/a0-cli-connector.md) covers host selection and access
+controls.
 
 ## Next Steps
 Now that you've run a simple task, you can experiment with more complex requests. Try asking Agent Zero to:
 
-* Connect to your email
-* Execute shell commands
-* Develop skills
-* Explore web development tasks
-* Develop A0 itself
+- Create a project for a focused workspace.
+- Use the built-in Browser to research, screenshot, or annotate a page.
+- Open the Desktop when you want Linux GUI apps or LibreOffice Cowork.
+- Review Memory when Agent Zero seems to keep the wrong assumption.
+- Connect A0 CLI when Agent Zero should work on host-machine files.
+- Use **+ → Skills** when you want to pin or remove a skill in the current chat.
+- Choose an Agent Profile for a repeatable role, instructions, model preset, and capability permissions.
+- Use the first model dropdown when you want to choose or edit Model Presets.
+- Attach files and ask for a summary, edit, or conversion.
+- Create a scheduled task for recurring work.
+- Explore plugins when you need installed integrations or custom UI features.
+
+### [Open A0 Browser Guide](guides/browser.md)
+
+Explains the built-in Browser, live Browser Canvas, screenshots, annotations, host-browser mode through A0 CLI, and Chrome extensions.
+
+### [Open A0 Desktop Guide](guides/desktop.md)
+
+Shows the right-side Canvas Linux desktop, the New menu for Markdown/Writer/Spreadsheet/Presentation files, and LibreOffice Cowork.
+
+### [Open A0 Memory Guide](guides/memory.md)
+
+Explains how to search, edit, delete, export, and curate memories before stale context starts steering the agent.
+
+### [Open A0 Skills Guide](guides/skills.md)
+
+Shows the chat input **+** menu, the Skills selector, and how active skills are added to prompt protocol.
+
+### [Open A0 Agent Profiles Guide](guides/agent-profiles.md)
+
+Shows how to switch profiles, create one in Easy mode, edit prompts in Advanced
+mode, and set Tool, MCP, Skill, and project-availability policies.
+
+### [Open A0 Model Presets Guide](guides/model-presets.md)
+
+Explains presets as simple named shortcuts for model setups.
 
 ### [Open A0 Usage Guide](guides/usage.md)
 
-Provides more in-depth information on tools, projects, tasks, and backup/restore.
+Provides more in-depth information on chat controls, tools, projects, tasks, and backup/restore.
 
-## 🎓 Video Tutorials
+## Video Tutorials
 - [MCP Server Setup](https://youtu.be/pM5f4Vz3_IQ)
 - [Projects & Workspaces](https://youtu.be/RrTDp_v9V1c)
 - [Memory Management](https://youtu.be/sizjAq2-d9s)

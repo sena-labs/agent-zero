@@ -8,7 +8,8 @@ from typing import List, Dict, Any, Optional
 
 from pathspec import PathSpec
 
-from helpers import files, runtime, git
+from helpers import files, runtime, git, dotenv
+from helpers.localization import Localization
 from helpers.print_style import PrintStyle
 
 
@@ -35,7 +36,7 @@ class BackupService:
 
     def get_default_backup_metadata(self) -> Dict[str, Any]:
         """Get default backup patterns and metadata"""
-        timestamp = datetime.datetime.now().isoformat()
+        timestamp = Localization.get().now_iso()
 
         default_patterns = self._get_default_patterns()
         include_patterns, exclude_patterns = self._parse_patterns(default_patterns)
@@ -62,6 +63,8 @@ class BackupService:
         return f"""# User data
 # All persistent user data is now centralized in /usr for easier backup and restore
 {agent_root}/usr/**
+!{agent_root}/usr/.time_travel/**
+!{agent_root}/usr/plugins/_orchestrator/data/**
 """
 
     def _get_agent_zero_version(self) -> str:
@@ -144,7 +147,7 @@ class BackupService:
                 "home": os.environ.get("HOME", "unknown"),
                 "shell": os.environ.get("SHELL", "unknown"),
                 "path": os.environ.get("PATH", "")[:200] + "..." if len(os.environ.get("PATH", "")) > 200 else os.environ.get("PATH", ""),
-                "timezone": str(datetime.datetime.now().astimezone().tzinfo),
+                "timezone": Localization.get().get_timezone(),
                 "working_directory": os.getcwd(),
                 "agent_zero_root": files.get_abs_path(""),
                 "runtime_mode": "development" if runtime.is_development() else "production"
@@ -239,8 +242,12 @@ class BackupService:
 
         return translated_patterns
 
-    async def test_patterns(self, metadata: Dict[str, Any], max_files: int = 1000) -> List[Dict[str, Any]]:
-        """Test backup patterns and return list of matched files"""
+    async def test_patterns(self, metadata: Dict[str, Any], max_files: Optional[int] = 1000) -> List[Dict[str, Any]]:
+        """Test backup patterns and return list of matched files.
+
+        Pass max_files=None for internal flows that must process the complete
+        match set, such as backup creation and restore cleanup.
+        """
         include_patterns = metadata.get("include_patterns", [])
         exclude_patterns = metadata.get("exclude_patterns", [])
         include_hidden = metadata.get("include_hidden", True)
@@ -257,11 +264,12 @@ class BackupService:
         # Get explicit patterns for hidden file handling
         explicit_patterns = self._get_explicit_patterns(include_patterns)
 
+        has_limit = max_files is not None
         matched_files = []
         processed_count = 0
 
         try:
-            spec = PathSpec.from_lines("gitwildmatch", pattern_lines)
+            spec = PathSpec.from_lines("gitignore", pattern_lines)
 
             # Walk through base directories
             for base_pattern_path, base_real_path in self.base_paths.items():
@@ -284,7 +292,7 @@ class BackupService:
                         dirs[:] = dirs_to_keep
 
                     for file in files_list:
-                        if processed_count >= max_files:
+                        if has_limit and processed_count >= max_files:
                             break
 
                         file_path = os.path.join(root, file)
@@ -305,7 +313,10 @@ class BackupService:
                                     "path": pattern_path,
                                     "real_path": file_path,
                                     "size": stat.st_size,
-                                    "modified": datetime.datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                                    "modified": datetime.datetime.fromtimestamp(
+                                        stat.st_mtime,
+                                        tz=Localization.get().get_tzinfo(),
+                                    ).isoformat(),
                                     "type": "file"
                                 })
                                 processed_count += 1
@@ -313,10 +324,10 @@ class BackupService:
                                 # Skip files we can't access
                                 continue
 
-                    if processed_count >= max_files:
+                    if has_limit and processed_count >= max_files:
                         break
 
-                if processed_count >= max_files:
+                if has_limit and processed_count >= max_files:
                     break
 
         except Exception as e:
@@ -340,8 +351,10 @@ class BackupService:
             "include_hidden": include_hidden
         }
 
-        # Get matched files
-        matched_files = await self.test_patterns(metadata, max_files=50000)
+        # Get the complete matched file set. Preview and dry-run callers may
+        # cap their scans for UI responsiveness, but the archive itself must be
+        # complete.
+        matched_files = await self.test_patterns(metadata, max_files=None)
 
         if not matched_files:
             raise Exception("No files matched the backup patterns")
@@ -356,7 +369,7 @@ class BackupService:
                 metadata = {
                     # Basic backup information
                     "agent_zero_version": self.agent_zero_version,
-                    "timestamp": datetime.datetime.now().isoformat(),
+                    "timestamp": Localization.get().now_iso(),
                     "backup_name": backup_name,
                     "include_hidden": include_hidden,
 
@@ -507,7 +520,7 @@ class BackupService:
 
                     if pattern_lines:
                         from pathspec import PathSpec
-                        restore_spec = PathSpec.from_lines("gitwildmatch", pattern_lines)
+                        restore_spec = PathSpec.from_lines("gitignore", pattern_lines)
 
                 # Process each file in archive
                 for archive_path in archive_files:
@@ -596,6 +609,9 @@ class BackupService:
     ) -> Dict[str, Any]:
         """Restore files from backup archive"""
 
+        allowed_origins = dotenv.get_dotenv_value("ALLOWED_ORIGINS", "")
+        dotenv_path = os.path.abspath(dotenv.get_dotenv_file_path())
+
         # Save uploaded file temporarily
         temp_dir = tempfile.mkdtemp()
         temp_file = os.path.join(temp_dir, "backup.zip")
@@ -617,6 +633,12 @@ class BackupService:
 
                 # Use user-edited metadata if provided, otherwise fall back to original
                 backup_metadata = user_edited_metadata if user_edited_metadata else original_backup_metadata
+
+                archive_files = [name for name in zipf.namelist()
+                                 if name not in ["metadata.json", "checksums.json"]]
+                # Reject unsafe members before cleanup or extraction changes existing files.
+                for archive_path in archive_files:
+                    self._translate_restore_path(archive_path, original_backup_metadata)
 
                 # Perform clean before restore if requested
                 if clean_before_restore:
@@ -640,10 +662,6 @@ class BackupService:
                                 "error": f"Failed to delete: {str(e)}"
                             })
 
-                # Get files from archive (excluding metadata files)
-                archive_files = [name for name in zipf.namelist()
-                                 if name not in ["metadata.json", "checksums.json"]]
-
                 # Create pathspec for restore patterns if provided
                 restore_spec = None
                 if restore_include_patterns or restore_exclude_patterns:
@@ -663,7 +681,7 @@ class BackupService:
 
                     if pattern_lines:
                         from pathspec import PathSpec
-                        restore_spec = PathSpec.from_lines("gitwildmatch", pattern_lines)
+                        restore_spec = PathSpec.from_lines("gitignore", pattern_lines)
 
                 # Process each file in archive
                 for archive_path in archive_files:
@@ -698,7 +716,7 @@ class BackupService:
                                 })
                                 continue
                             elif overwrite_policy == "backup":
-                                timestamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+                                timestamp = Localization.get().now().strftime('%Y%m%d_%H%M%S')
                                 backup_path = f"{target_path}.backup.{timestamp}"
                                 import shutil
                                 shutil.move(target_path, backup_path)
@@ -712,6 +730,11 @@ class BackupService:
                         import shutil
                         with zipf.open(archive_path) as source, open(target_path, 'wb') as target:
                             shutil.copyfileobj(source, target)
+
+                        if os.path.abspath(target_path) == dotenv_path:
+                            dotenv.save_dotenv_value(
+                                "ALLOWED_ORIGINS", allowed_origins, reload_env=False
+                            )
 
                         restored_files.append({
                             "archive_path": archive_path,
@@ -771,30 +794,36 @@ class BackupService:
 
         # If we don't have the backed up root path, use original path with leading slash
         if not backed_up_agent_root:
-            return "/" + archive_path.lstrip('/')
-
-        # Ensure paths have consistent trailing slash handling
-        backed_up_agent_root = backed_up_agent_root.rstrip('/')
-        current_agent_root = current_agent_root.rstrip('/')
-
-        # Convert archive path to absolute path (add leading slash if missing)
-        if not archive_path.startswith('/'):
-            absolute_archive_path = "/" + archive_path
+            translated_path = "/" + archive_path.lstrip('/')
         else:
-            absolute_archive_path = archive_path
+            # Ensure paths have consistent trailing slash handling
+            backed_up_agent_root = backed_up_agent_root.rstrip('/')
+            current_agent_root = current_agent_root.rstrip('/')
 
-        # Check if the archive path starts with the backed up agent zero root
-        if absolute_archive_path.startswith(backed_up_agent_root + '/') or absolute_archive_path == backed_up_agent_root:
-            # Replace the backed up root with the current root
-            relative_path = absolute_archive_path[len(backed_up_agent_root):].lstrip('/')
-            if relative_path:
-                translated_path = current_agent_root + '/' + relative_path
+            # Convert archive path to absolute path (add leading slash if missing)
+            if not archive_path.startswith('/'):
+                absolute_archive_path = "/" + archive_path
             else:
-                translated_path = current_agent_root
-            return translated_path
-        else:
-            # Path doesn't start with backed up agent root, return as-is
-            return absolute_archive_path
+                absolute_archive_path = archive_path
+
+            # Check if the archive path starts with the backed up agent zero root
+            if absolute_archive_path.startswith(backed_up_agent_root + '/') or absolute_archive_path == backed_up_agent_root:
+                # Replace the backed up root with the current root
+                relative_path = absolute_archive_path[len(backed_up_agent_root):].lstrip('/')
+                if relative_path:
+                    translated_path = current_agent_root + '/' + relative_path
+                else:
+                    translated_path = current_agent_root
+            else:
+                # Path doesn't start with backed up agent root, return as-is
+                translated_path = absolute_archive_path
+
+        translated_path = os.path.abspath(translated_path)
+        restore_root = os.path.realpath(self.agent_zero_root)
+        target_path = os.path.realpath(translated_path)
+        if os.path.commonpath([restore_root, target_path]) != restore_root:
+            raise ValueError(f"Backup entry escapes the restore root: {archive_path}")
+        return translated_path
 
     async def _find_files_to_clean_with_user_metadata(self, user_metadata: Dict[str, Any], original_metadata: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Find existing files that match patterns from user-edited metadata for clean operations"""
@@ -820,7 +849,7 @@ class BackupService:
 
         # Find existing files that match the translated user-edited patterns
         try:
-            existing_files = await self.test_patterns(metadata, max_files=10000)
+            existing_files = await self.test_patterns(metadata, max_files=None)
 
             # Convert to delete operations format
             files_to_delete = []

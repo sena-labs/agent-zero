@@ -20,6 +20,7 @@ from initialize import initialize_agent
 
 from plugins._whatsapp_integration.helpers import wa_client
 from plugins._whatsapp_integration.helpers import bridge_manager
+from plugins._whatsapp_integration.helpers import slash_commands
 from plugins._whatsapp_integration.helpers.number_utils import (
     normalize_allowed_numbers,
     normalize_number,
@@ -120,15 +121,15 @@ async def _dispatch_message(config: dict, msg: dict) -> None:
             PrintStyle.debug(f"WhatsApp: skipping group message (not mentioned or replied to)")
             return
 
-    # Show typing indicator immediately so user sees activity
-    port = int(config.get("bridge_port", 3100))
-    base_url = bridge_manager.get_bridge_url(port)
-    await wa_client.send_typing(base_url, chat_id)
-
     existing = _find_chats_by_jid(chat_id)
 
     if existing:
         # Continue most recent chat for this JID
+        if await _handle_control_message(config, msg, existing[0]):
+            return
+        port = int(config.get("bridge_port", 3100))
+        base_url = bridge_manager.get_bridge_url(port)
+        await wa_client.send_typing(base_url, chat_id)
         await _route_to_chat(msg, existing[0])
     else:
         await _start_new_chat(config, msg)
@@ -153,6 +154,7 @@ async def _start_new_chat(config: dict, msg: dict) -> None:
     context.data[CTX_WA_SENDER_NAME] = sender_name
     context.data[CTX_WA_SENDER_NUMBER] = sender_number
     context.data[CTX_WA_IS_GROUP] = is_group
+    context.data['wa_active'] = True
     context.data[CTX_WA_LAST_BODY] = msg.get("body", "")
     context.data[CTX_WA_LAST_MSG_ID] = msg.get("messageId", "")
     context.data[CTX_WA_TYPING_ACTIVE] = True
@@ -162,6 +164,13 @@ async def _start_new_chat(config: dict, msg: dict) -> None:
         projects.activate_project(context.id, project)
 
     save_tmp_chat(context)
+
+    if await _handle_control_message(config, msg, context.id, context=context):
+        return
+
+    port = int(config.get("bridge_port", 3100))
+    base_url = bridge_manager.get_bridge_url(port)
+    await wa_client.send_typing(base_url, chat_id)
 
     user_msg = _build_user_message(context.agent0, msg)
     system_ctx = context.agent0.read_prompt("fw.wa.system_context.md")
@@ -199,6 +208,24 @@ async def _route_to_chat(
     msg_id = str(uuid.uuid4())
     media_urls = msg.get("mediaUrls", [])
     attachments = await _save_incoming_media(media_urls) if media_urls else []
+
+    if context.is_running():
+        item = mq.add(context, user_msg, attachments)
+        save_tmp_chat(context)
+        port = int((plugins.get_plugin_config(PLUGIN_NAME) or {}).get("bridge_port", 3100))
+        base_url = bridge_manager.get_bridge_url(port)
+        chat_id = context.data.get(CTX_WA_CHAT_ID, "") or msg.get("chatId", "")
+        reply_to = msg.get("messageId", "") if context.data.get(CTX_WA_IS_GROUP) else ""
+        await wa_client.send_message(
+            base_url,
+            chat_id,
+            f"Queued message #{item.get('seq', len(mq.get_queue(context)))}. Use /send to flush queued work, or /steer <message> to interrupt the active run.",
+            reply_to=reply_to,
+        )
+        await wa_client.send_typing(base_url, chat_id, paused=True)
+        context.data[CTX_WA_TYPING_ACTIVE] = False
+        return
+
     mq.log_user_message(
         context, user_msg, attachments, message_id=msg_id, source=" (whatsapp)",
     )
@@ -212,12 +239,42 @@ async def _route_to_chat(
     PrintStyle.info(f"WhatsApp: continuing chat {context_id}")
 
 
+async def _handle_control_message(
+    config: dict,
+    msg: dict,
+    context_id: str,
+    *,
+    context: AgentContext | None = None,
+) -> bool:
+    text = msg.get("body", "") or ""
+    context = context or AgentContext.get(context_id)
+    if not context:
+        return False
+    context.data[CTX_WA_LAST_BODY] = text
+    context.data[CTX_WA_LAST_MSG_ID] = msg.get('messageId', '')
+    sender_number = normalize_number(msg.get("senderNumber", "") or msg.get("senderId", ""))
+    admin_numbers = normalize_allowed_numbers(config.get("admin_numbers"))
+    rendered = await slash_commands.handle(context, text, is_admin=sender_number in admin_numbers)
+    if rendered is not None:
+        msg['body'] = rendered
+        return False
+
+    port = int(config.get("bridge_port", 3100))
+    base_url = bridge_manager.get_bridge_url(port)
+    chat_id = context.data.get(CTX_WA_CHAT_ID, "") or msg.get("chatId", "")
+    await wa_client.send_typing(base_url, chat_id, paused=True)
+    context.data[CTX_WA_TYPING_ACTIVE] = False
+    save_tmp_chat(context)
+    PrintStyle.info(f"WhatsApp: handled control command in chat {context.id}")
+    return True
+
+
 # ------------------------------------------------------------------
 # Chat discovery
 # ------------------------------------------------------------------
 
 def _find_chats_by_jid(chat_id: str) -> list[str]:
-    """Return context IDs for chats matching the given WhatsApp JID, newest first."""
+    """Return this JID's selected chat first, then remaining chats by recency."""
     results = []
     for ctx_id, ctx in AgentContext._contexts.items():
         if not isinstance(ctx, AgentContext):
@@ -226,7 +283,10 @@ def _find_chats_by_jid(chat_id: str) -> list[str]:
             continue
         results.append(ctx_id)
 
-    results.sort(reverse=True)
+    results.sort(key=lambda id: (
+        AgentContext.get(id).data.get('wa_active') is True,
+        str(AgentContext.get(id).output().get('last_message') or AgentContext.get(id).output().get('created_at') or ''),
+    ), reverse=True)
     return results
 
 

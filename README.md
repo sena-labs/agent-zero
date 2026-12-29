@@ -1,185 +1,314 @@
 <div align="center">
 
-# `Agent Zero`
+<img src="docs/res/a0-vector-graphics/horizontal_banner.svg" alt="Agent Zero Banner" width="100%"/>
 
-<p align="center">
-    <a href="https://trendshift.io/repositories/11745" target="_blank"><img src="https://trendshift.io/api/badge/repositories/11745" alt="frdel%2Fagent-zero | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-</p>
+# Agent Zero
+### Give your agent a full Linux computer.
 
-[![Agent Zero Website](https://img.shields.io/badge/Website-agent--zero.ai-0A192F?style=for-the-badge&logo=vercel&logoColor=white)](https://agent-zero.ai) [![Thanks to Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-Thanks%20to%20Sponsors-FF69B4?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/agent0ai) [![Follow on X](https://img.shields.io/badge/X-Follow-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/Agent0ai) [![Join our Discord](https://img.shields.io/badge/Discord-Join%20our%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/B8KZKNsPpj) [![Subscribe on YouTube](https://img.shields.io/badge/YouTube-Subscribe-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@AgentZeroFW) [![Connect on LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-blue?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/jan-tomasek/) [![Follow on Warpcast](https://img.shields.io/badge/Warpcast-Follow-5A32F3?style=for-the-badge)](https://warpcast.com/agent-zero)
+Agent Zero is an open-source AI agent with its own Linux workspace. It can research, write code, create and work with documents using a terminal, browser, and desktop apps. It runs in a sandbox, but you can step in, and connect it to local files on your own computer when needed.
 
+**[Get started](#quick-start)** · [Installation guide](https://www.agent-zero.ai/p/docs/installation/#installation)
 
-## Documentation:
+[![Website](https://img.shields.io/badge/Website-agent--zero.ai-0A192F?style=for-the-badge&logo=vercel&logoColor=white)](https://agent-zero.ai)
+[![Docs](https://img.shields.io/badge/Docs-Read%20the%20guides-1F6FEB?style=for-the-badge&logo=readthedocs&logoColor=white)](./docs/)
+[![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/B8KZKNsPpj)
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsors-Thank%20you-FF69B4?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/agent0ai)
+[![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-Ask%20AI-20B2AA?style=for-the-badge)](https://deepwiki.com/agent0ai/agent-zero)
 
-[Introduction](#a-personal-organic-agentic-framework-that-grows-and-learns-with-you) •
-[Installation](./docs/setup/installation.md) •
-[How to update](./docs/setup/installation.md#how-to-update-agent-zero) <br>
-[Development Setup](./docs/setup/dev-setup.md) •
-[Usage](./docs/guides/usage.md)
-
-Or see DeepWiki generated documentation:
-
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/agent0ai/agent-zero)
+[Quick Start](#quick-start) |
+[Why Agent Zero](#why-agent-zero) |
+[Try These First](#try-these-first) |
+[Deep Dives](#deep-dives) |
+[Docs](#documentation)
 
 </div>
-
 
 <div align="center">
-
-> ### 🚨 **AGENT ZERO SKILLS** 🚨
-> **Skills System** - portable, structured agent capabilities using the open `SKILL.md` standard (compatible with Claude Code, Codex and more).
-> 
-> **Plus:** Git-based Projects with authentication for public/private repositories - clone codebases directly into isolated workspaces.
-> 
-> See [Usage Guide](./docs/guides/usage.md) and [Projects Tutorial](./docs/guides/projects.md) to get started.
+<img alt="Agent Zero driving Blender in its built-in XFCE desktop" src="docs/res/usage/webui/agentzero-xfce-computer.gif" width="100%" />
 </div>
 
+# Quick Start
 
+Choose **[A0 Launcher](#desktop-setup)** for a desktop computer, or **[A0 Install](#servers-and-shell-access)** for a server or shell-only environment.
 
-[![Showcase](/docs/res/showcase-thumb.png)](https://www.youtube.com/watch?v=MdzLhWWoxEs)
+You will need a supported AI account, a provider API key, or a local model server to start chatting.
 
+<a id="recommended-a0-launcher"></a>
 
-## A personal, organic agentic framework that grows and learns with you
+## Desktop setup
 
+<p align="center">
+<img src="docs/res/usage/launcher/launcher-installation.png" alt="Agent Zero Launcher downloading Agent Zero with the installation walkthrough" width="100%" />
+</p>
 
+**A0 Launcher is recommended for desktop computers.** It guides you through Docker setup, creates your Agent Zero instance, and opens the Web UI.
 
-- Agent Zero is not a predefined agentic framework. It is designed to be dynamic, organically growing, and learning as you use it.
-- Agent Zero is fully transparent, readable, comprehensible, customizable, and interactive.
-- Agent Zero uses the computer as a tool to accomplish its (your) tasks.
+**Download [A0 Launcher v1.11](https://github.com/agent0ai/a0-launcher/releases/tag/v1.11)** for your operating system and processor:
 
-# ⚙️ Installation
+| Platform | Recommended download | Other processors |
+| --- | --- | --- |
+| Windows | **[Windows x64](https://github.com/agent0ai/a0-launcher/releases/download/v1.11/a0-launcher-1.11-windows-x64.exe)** · Intel / AMD | [Windows ARM64](https://github.com/agent0ai/a0-launcher/releases/download/v1.11/a0-launcher-1.11-windows-arm64.exe) |
+| macOS | **[Apple Silicon](https://github.com/agent0ai/a0-launcher/releases/download/v1.11/a0-launcher-1.11-macos-arm64.dmg)** · M-series Macs | [Intel Macs only](https://github.com/agent0ai/a0-launcher/releases/download/v1.11/a0-launcher-1.11-macos-x64.dmg) |
+| Linux | **[Linux x64](https://github.com/agent0ai/a0-launcher/releases/download/v1.11/a0-launcher-1.11-linux-x64.AppImage)** · Intel / AMD | [Linux ARM64](https://github.com/agent0ai/a0-launcher/releases/download/v1.11/a0-launcher-1.11-linux-arm64.AppImage) |
 
-Click to open a video to learn how to install Agent Zero:
+1. **Open Launcher** and follow any Docker setup prompt.
+2. **Create an Instance**, a separate Agent Zero setup. Choose **Download Agent Zero** or **Run Agent Zero**, keep the default version and persistent workspace, then click **Create**. Wait for **Running** and click **Open UI**.
 
-[![Easy Installation guide](/docs/res/install_guide.png)](https://www.youtube.com/watch?v=2-qFNUvqrXA)
+Continue with [your first message](#send-your-first-message), or see the [Installation guide](./docs/setup/installation.md) for screenshots and help.
 
-### ⚡ Quick Start
+<a id="a0-install"></a>
 
-**macOS / Linux:**
+## Servers and shell access
+
+**A0 Install is recommended when you have shell access but no graphical desktop**, such as a server or an SSH session. It runs interactively in your terminal, helps set up Docker where needed, and creates an Agent Zero instance with a persistent workspace.
+
+### macOS / Linux
+
 ```bash
 curl -fsSL https://bash.agent-zero.ai | bash
 ```
 
-**Windows (PowerShell):**
+### Windows PowerShell
+
 ```powershell
 irm https://ps.agent-zero.ai | iex
 ```
 
-**Docker:**
+Follow the prompts, then open the Web UI and [send your first message](#send-your-first-message). For a local install, use the printed URL. On a remote server, `localhost` refers to that server; follow the [VPS guide](./docs/setup/vps-deployment.md) for access and authentication before connecting from a browser on your own computer.
+
+<a id="headless--scripted"></a>
+
+For setup without installer menus, see [scripted installation](./docs/setup/installation.md#headless--scripted) and the [full installer options](https://github.com/agent0ai/a0-install).
+
+## Send your first message
+
+1. **Send a message** from the welcome screen. Try: "Create a one-page plan for a 15-minute team kickoff. Save it as a Markdown file and give me a link."
+2. **Connect a model** when the chat asks. Choose **Cloud provider**, **AI account**, or **Local model**, then select a **Main model** for conversations and a **Utility model** for summaries and chat names. They can use the same provider.
+3. Click **Finish setup**, then **Continue** to close setup. Your original message resumes in the same chat; watch for the reply and open the returned file link.
+
+The [Codex guide](./docs/guides/codex.md) covers ChatGPT account sign-in. If your provider is missing, use the provider-plugin link to find it in the Hub; the [OpenCode Go guide](./docs/guides/opencode.md) walks through installation.
+
+<details>
+<summary><strong>Other install options</strong></summary>
+
+## Docker already installed? Run this directly
+
 ```bash
-docker run -p 80:80 agent0ai/agent-zero
+docker run -d -p 127.0.0.1:5080:80 -v a0_usr:/a0/usr agent0ai/agent-zero
 ```
 
-A detailed setup guide for Windows, macOS, and Linux can be found in the Agent Zero Documentation at [this page](./docs/setup/installation.md).
+Open `http://localhost:5080` on the Docker host, then [send your first message](#send-your-first-message). The `a0_usr` volume keeps your data when the container is replaced. Keep backups too. This command makes the Web UI available only on the Docker host; see the [Installation guide](./docs/setup/installation.md) for other setups.
 
+## Troubleshooting
 
-# 💡 Key Features
+- **Docker is not running:** start Docker Desktop or your Docker service, then reopen the Launcher or rerun the install command.
+- **Linux download won't open:** allow the AppImage to run as a program in its file properties, then open it again.
+- **Port is already in use:** choose another in Launcher or A0 Install. For the Docker command above, replace `5080` with a free port and use that port in your browser URL.
+- **No first reply:** check that setup finished and both models are available through your chosen provider. Read any connection or account error shown in the chat.
+- **Still blocked:** see the [Troubleshooting guide](./docs/guides/troubleshooting.md).
 
-1. **General-purpose Assistant**
+</details>
 
-- Agent Zero is not pre-programmed for specific tasks (but can be). It is meant to be a general-purpose personal assistant. Give it a task, and it will gather information, execute commands and code, cooperate with other agent instances, and do its best to accomplish it.
-- It has a persistent memory, allowing it to memorize previous solutions, code, facts, instructions, etc., to solve tasks faster and more reliably in the future.
+# Try These First
 
-![Agent 0 Working](/docs/res/ui_screen2.png)
+- **Make a plan:** "Create a one-page plan for a 15-minute team kickoff, with a goal, three agenda items, and next steps. Save it as a Markdown file and give me a link."
+- **Work with a document:** attach a document, then ask, "Summarize the main points and list anything I need to follow up on."
+- **Research a topic:** "Compare three places for a weekend trip by train from Rome. Link your sources and make a shortlist."
 
-2. **Computer as a Tool**
+Once you are comfortable, try the Browser and Desktop:
 
-- Agent Zero uses the operating system as a tool to accomplish its tasks. It has no single-purpose tools pre-programmed. Instead, it can write its own code and use the terminal to create and use its own tools as needed.
-- The only default tools in its arsenal are online search, memory features, communication (with the user and other agents), and code/terminal execution. Everything else is created by the agent itself or can be extended by the user.
-- Tool usage functionality has been developed from scratch to be the most compatible and reliable, even with very small models.
-- **Default Tools:** Agent Zero includes tools like knowledge, code execution, and communication.
-- **Creating Custom Tools:** Extend Agent Zero's functionality by creating your own custom tools.
-- **Skills (SKILL.md Standard):** Skills are contextual expertise loaded dynamically when relevant. They use the open SKILL.md standard (developed by Anthropic), making them compatible with Claude Code, Cursor, Goose, OpenAI Codex CLI, and GitHub Copilot.
+- **Annotate a design you like:** "Open this site in the Browser. I'll point out the parts I like, then help me build something similar for my project."
+- **Cowork on a spreadsheet:** "Create an editable ODS budget model with assumptions and monthly projections."
+- **Drive a desktop app:** "Use the Linux Desktop to open Blender and create a simple 3D logo for me."
+- **Review a web UI:** "Open my local app in the Browser. I will annotate the page with comments; then implement the requested UI fixes."
 
-3. **Multi-agent Cooperation**
+## Coming from another agent?
 
-- Every agent has a superior agent giving it tasks and instructions. Every agent then reports back to its superior.
-- In the case of the first agent in the chain (Agent 0), the superior is the human user; the agent sees no difference.
-- Every agent can create its subordinate agent to help break down and solve subtasks. This helps all agents keep their context clean and focused.
+Bring chats from **Pi, Hermes Agent, or Claude Code** into Agent Zero with [Migrate Agents](./docs/guides/migrate-agents.md). Preview the import before saving it, then continue the conversation here. Project files are copied separately; importing a chat does not move its workspace.
 
-![Multi-agent](docs/res/usage/multi-agent.png)
+# Why Agent Zero
 
-### Browser Agent
+| What you can do | Where to start |
+| --- | --- |
+| Use desktop apps and work on documents together | [Desktop and Cowork](./docs/guides/desktop.md) |
+| Browse the web and point out exactly what needs changing | [Browser and annotations](./docs/guides/browser.md) |
+| Keep each job's files, instructions, and memory together | [Projects](./docs/guides/projects.md) |
+| Add providers, tools, and integrations | [Plugin Hub](https://www.agent-zero.ai/p/docs/plugins/#plugin-hub) |
+| Work on files on your own computer | [Launcher Host access](./docs/guides/launcher.md#host-access), or [A0 CLI](./docs/guides/a0-cli-connector.md) |
+| Adapt the agent to how you work | [Agent Profiles](./docs/guides/agent-profiles.md) and [Skills](./docs/guides/skills.md) |
 
-- Browser automation is provided by the built-in `_browser_agent` plugin.
-- It uses the effective Main Model resolved by `_model_config`; there is no separate browser model slot.
-- Browser vision follows the Main Model's vision setting.
-- Playwright Chromium: **Docker** images ship the headless shell preinstalled. **Local development** installs it on first Browser Agent use via `ensure_playwright_binary()` in `plugins/_browser_agent/helpers/playwright.py` (into `tmp/playwright`); you can pre-install manually (see [Development Setup](docs/setup/dev-setup.md)) to skip the wait.
+# Deep Dives
 
-4. **Completely Customizable and Extensible**
+## A Real Linux Desktop in the Canvas
 
-- Almost nothing in this framework is hard-coded. Nothing is hidden. Everything can be extended or changed by the user.
-- The whole behavior is defined by a system prompt in the **prompts/default/agent.system.md** file. Change this prompt and change the framework dramatically.
-- The framework does not guide or limit the agent in any way. There are no hard-coded rails that agents have to follow.
-- Every prompt, every small message template sent to the agent in its communication loop can be found in the **prompts/** folder and changed.
-- Built-in tools live in the core **tools/** folder or in built-in plugins under **plugins/** and can be adapted or extended.
-- **Automated configuration** via `A0_SET_` environment variables for deployment automation and easy setup.
+The **Canvas** is the panel beside your chat for browsers, documents, and the desktop. Open **Desktop** there to see Agent Zero's Linux workspace. It can use Blender, a terminal, a file manager, and other desktop apps. You can watch and take over with your own mouse and keyboard.
 
-![Prompts](/docs/res/profiles.png)
+See the [Desktop guide](./docs/guides/desktop.md) for the walkthrough, prompt examples, and how Desktop differs from Browser.
 
-5. **Communication is Key**
+<a id="native-browser-with-dom-annotations"></a>
 
-- Give your agent a proper system prompt and instructions, and it can do miracles.
-- Agents can communicate with their superiors and subordinates, asking questions, giving instructions, and providing guidance. Instruct your agents in the system prompt on how to communicate effectively.
-- The terminal interface is real-time streamed and interactive. You can stop and intervene at any point. If you see your agent heading in the wrong direction, just stop and tell it right away.
-- There is a lot of freedom in this framework. You can instruct your agents to regularly report back to superiors asking for permission to continue. You can instruct them to use point-scoring systems when deciding when to delegate subtasks. Superiors can double-check subordinates' results and dispute. The possibilities are endless.
+## Browse and Annotate
 
-## 🚀 Real-world use cases
+<img alt="Annotating a webpage element in the Agent Zero browser" src="docs/res/usage/browser/annotation.gif" />
+<br>
 
-- **Financial Analysis & Charting** - `"Find last month's Bitcoin/USD price trend, correlate with major cryptocurrency news events, generate annotated chart with highlighted key dates"`
+The built-in Browser opens pages, fills forms, uploads files, and takes screenshots. Open it in the Canvas to follow along. In **Annotate** mode, click a page element to inspect it, request a change, capture a design reference, or leave a comment for the agent.
 
-- **Excel Automation Pipeline** - `"Scan incoming directory for financial spreadsheets, validate and clean data, consolidate from multiple sources, generate executive reports with flagged anomalies"`
+Browser history keeps screenshots of important steps. You can also install Chrome extensions or connect a browser on your own computer through Launcher Host access or A0 CLI.
 
-- **API Integration Without Code** - `"Use this Google Gemini API snippet to generate product images, remember the integration for future use"` - agent learns and stores the solution in memory
+See the [Browser guide](./docs/guides/browser.md) for screenshots, settings, host-browser setup, and troubleshooting.
 
-- **Automated Server Monitoring** - `"Check server status every 30 minutes: CPU usage, disk space, memory. Alert if metrics exceed thresholds"` (scheduled task with project-scoped credentials)
+## Cowork on Documents
 
-- **Multi-Client Project Isolation** - Separate projects for each client with isolated memory, custom instructions, and dedicated secrets - prevents context bleed across sensitive work
+### Markdown Editor With Live Cowork
 
-## 🐳 Fully Dockerized, with Speech-to-Text and TTS
+<img alt="Agent Zero writing a TODO plan in the Canvas markdown editor" src="docs/res/usage/webui/markdown-editor.gif" />
+<br>
 
-![Settings](docs/res/settings-page-ui1.png)
+Ask Agent Zero to write a plan or meeting notes as a Markdown file, then open it in the Canvas editor. You can type, format text, and edit tables while the agent works on the same document.
 
-- Customizable settings allow users to tailor the agent's behavior and responses to their needs.
-- The Web UI output is very clean, fluid, colorful, readable, and interactive; nothing is hidden.
-- You can load or save chats directly within the Web UI.
-- The same output you see in the terminal is automatically saved to an HTML file in **logs/** folder for every session.
+### LibreOffice Integration
 
-![Time example](/docs/res/time_example.jpg)
+Use the Desktop toolbar to create a Writer document, spreadsheet, or presentation. Agent Zero can work on these LibreOffice files alongside you and save the result as ODT, ODS, or ODP.
 
-- Agent output is streamed in real-time, allowing users to read along and intervene at any time.
-- No coding is required; only prompting and communication skills are necessary.
-- With a solid system prompt, the framework is reliable even with small models, including precise tool usage.
+<a id="plugin-hub---100-community-plugins"></a>
 
-## 👀 Keep in Mind
+## Plugin Hub
 
-1. **Agent Zero Can Be Dangerous!**
+<img alt="Agent Zero Plugin Hub showing community plugins" src="docs/res/usage/plugins/plugin-hub-browse.png" />
+<br>
 
-- With proper instruction, Agent Zero is capable of many things, even potentially dangerous actions concerning your computer, data, or accounts. Always run Agent Zero in an isolated environment (like Docker) and be careful what you wish for.
+Open the **Plugin Hub** to find community providers, tools, memory systems, integrations, and UI additions. Read a plugin's description and setup instructions before installing it. You can also build and publish your own.
 
-2. **Agent Zero Is Prompt-based.**
+See the [Plugin Hub guide](https://www.agent-zero.ai/p/docs/plugins/#plugin-hub), the [Create a Small Plugin](./docs/guides/create-plugin.md) tutorial, and the [MCP setup](./docs/guides/mcp-setup.md) guide for connecting external tools.
 
-- The whole framework is guided by the **prompts/** folder. Agent guidelines, tool instructions, messages, utility AI functions, it's all there.
+## Use Codex with Your ChatGPT Account
 
+<img alt="Account setup with the Codex/ChatGPT connection option" src="docs/res/usage/codex/account-provider.png" />
+<br>
 
-## 📚 Read the Documentation
+Sign in with your ChatGPT account, choose Codex models, and continue in Agent Zero. Enable device code sign-in in ChatGPT, open **Account** in Agent Zero's onboarding, and connect **Codex/ChatGPT**. After you authorize on OpenAI's page and choose Main and Utility models, your first message resumes in the same chat.
 
-| Page | Description |
-|-------|-------------|
-| [Installation](./docs/setup/installation.md) | Installation, setup and configuration |
-| [Usage](./docs/guides/usage.md) | Basic and advanced usage |
-| [Guides](./docs/guides/) | Step-by-step guides: Usage, Projects, API Integration, MCP Setup, A2A Setup |
-| [Development Setup](./docs/setup/dev-setup.md) | Development and customization |
-| [WebSocket Infrastructure](./docs/developer/websockets.md) | Real-time WebSocket handlers, client APIs, filtering semantics, envelopes |
-| [Extensions](./docs/developer/extensions.md) | Extending Agent Zero |
-| [Connectivity](./docs/developer/connectivity.md) | External API endpoints, MCP server connections, A2A protocol |
-| [Architecture](./docs/developer/architecture.md) | System design and components |
-| [Contributing](./docs/guides/contribution.md) | How to contribute |
-| [Troubleshooting](./docs/guides/troubleshooting.md) | Common issues and their solutions |
+Follow the [Codex account setup guide](./docs/guides/codex.md) for the complete walkthrough with screenshots.
 
+## A0 CLI Connector: Extend Onto Your Host Machine
 
-## 🤝 Community and Support
+<img alt="A0 CLI driving the host browser through a Google Cloud VM creation flow" src="docs/res/usage/a0-cli/host-browser.gif" />
+<br>
 
-- [Join our Discord](https://discord.gg/B8KZKNsPpj) for live discussions or [visit our Skool Community](https://www.skool.com/agent-zero).
-- [Follow our YouTube channel](https://www.youtube.com/@AgentZeroFW) for hands-on explanations and tutorials
-- [Report Issues](https://github.com/agent0ai/agent-zero/issues) for bug fixes and features
+The **A0 CLI Connector** connects your terminal to a running Agent Zero instance. It can give the agent access to files, commands, and a browser on your own computer.
+
+Using Launcher? Its optional **Host access** controls manage the supporting CLI for you. Follow the [Host access guide](./docs/guides/launcher.md#host-access) to choose what to allow. Install A0 CLI yourself when you want to chat from a terminal or connect another computer.
+
+Install the connector on the machine you want Agent Zero to work on, **not** inside the Agent Zero container.
+
+### macOS / Linux
+
+```bash
+curl -LsSf https://cli.agent-zero.ai/install.sh | sh
+```
+
+### Windows PowerShell
+
+```powershell
+irm https://cli.agent-zero.ai/install.ps1 | iex
+```
+
+Then run `a0` to connect your terminal to an existing Agent Zero instance. It can usually discover a local instance automatically, or you can point it at a remote URL hosted somewhere else, such as a VPS or tunnel.
+
+For full setup, see the [A0 CLI Connector guide](https://www.agent-zero.ai/p/docs/a0-cli-connector/) (or the [in-repo guide](./docs/guides/a0-cli-connector.md)).
+
+## Projects, Skills, Agent Profiles, and Model Presets
+
+**Projects** isolate workspaces, instructions, memory, secrets, knowledge, repositories, and model-preset choices. Clone a public or private Git repo into a project and give the agent context that belongs to that work alone.
+
+**Skills** can be loaded on demand by Agent Zero, or pinned from the chat input when you want a specific procedure to stay active.
+
+**Agent Profiles** change the broader working style of the current chat.
+
+**Model Presets** are named shortcuts for model setups, so you can quickly switch between fast, balanced, cheap, local, or high-power model choices.
+
+## Multi-Agent Cooperation
+
+Agent Zero can delegate parts of a task to other agents. Each works with its own instructions and conversation, then reports back. This can help divide research, coding, and review work.
+
+## Transparent and Extensible by Design
+
+Almost nothing is hidden. Prompts live in `prompts/`, tools live in `tools/` or plugins, and built-in behavior can be inspected, changed, replaced, or extended.
+
+You can add tools through plugins or MCP, connect other agents through A2A, and give each project its own instructions and settings. See [DeepWiki](https://deepwiki.com/agent0ai/agent-zero) for how the parts fit together.
+
+## Time Travel
+
+Time Travel keeps snapshots of Agent Zero's workspace under `/a0/usr`. See what changed, compare files, inspect a past state, and roll back when needed.
+
+<img alt="Time Travel" src="docs/res/time-travel.png" />
+
+It is not a replacement for Git or backups. It is a practical safety layer for the workspace where agents are actively creating and editing files.
+
+## Real-World Use Cases
+
+- **Software engineering:** inspect a codebase, make scoped edits, run tests, explain tradeoffs, and keep a recoverable history of file changes.
+- **Local development:** use Launcher Host access or `a0` to work in a local repository, or clone it into an Agent Zero project.
+- **Design inspiration and UI iteration:** browse the web, annotate elements you like, and pull components into your own stack.
+- **Financial analysis and charting:** collect data, correlate events, create spreadsheets, and generate editable charts.
+- **Office deliverables:** cowork on documents, spreadsheets, and presentation decks instead of trapping the result in chat text.
+- **Web and mobile QA:** browse an app, annotate UI issues, install browser extensions, and turn visual comments into actionable fixes.
+- **API integration:** paste an API snippet, let the agent build a working example, and store the pattern for future use.
+- **Client/project isolation:** keep memory, secrets, instructions, files, and model choices separated by project.
+- **Scheduled operations:** run recurring checks and monitoring tasks with project-scoped context and credentials.
+
+## Documentation
+
+| I want to... | Start here |
+| --- | --- |
+| Install or update Agent Zero | [Installation](./docs/setup/installation.md) |
+| Learn the UI and basic workflow | [Quickstart](./docs/quickstart.md) |
+| Connect your ChatGPT account and use Codex models | [Codex account setup](./docs/guides/codex.md) |
+| Add OpenCode Go or another provider plugin | [OpenCode Go setup](./docs/guides/opencode.md) |
+| Bring chats from Pi, Hermes, or Claude Code | [Migrate Agents](./docs/guides/migrate-agents.md) |
+| Browse, annotate, and use Browser screenshots | [Browser guide](./docs/guides/browser.md) |
+| Use the Linux desktop and LibreOffice | [Desktop guide](./docs/guides/desktop.md) |
+| Work on files and run commands on my computer | [Launcher Host access](./docs/guides/launcher.md#host-access) or [A0 CLI](./docs/guides/a0-cli-connector.md) |
+| Use projects and Git workspaces | [Projects guide](./docs/guides/projects.md) |
+| Create a small plugin | [Create a Small Plugin](./docs/guides/create-plugin.md) |
+| Add or remove active skills | [Skills guide](./docs/guides/skills.md) |
+| Create or switch Agent Profiles | [Agent Profiles](./docs/guides/agent-profiles.md) |
+| Create or switch Model Presets | [Model Presets](./docs/guides/model-presets.md) |
+| Manage and curate memories | [Memory guide](./docs/guides/memory.md) |
+| Learn the everyday chat controls | [Usage guide](./docs/guides/usage.md) |
+| Configure MCP or external tools | [MCP setup](./docs/guides/mcp-setup.md) |
+| Talk to Agent Zero from Telegram | [Telegram setup](./docs/guides/telegram.md) |
+| Understand the architecture and internals | [DeepWiki for Agent Zero](https://deepwiki.com/agent0ai/agent-zero) |
+| Build an advanced extension | [Extensions](./docs/developer/extensions.md) |
+| Contribute to the project | [Contributing](./docs/guides/contribution.md) |
+| Troubleshoot problems | [Troubleshooting](./docs/guides/troubleshooting.md) |
+
+## Build With Us
+
+Agent Zero is built for people who want to understand and shape their tools.
+
+You can help by improving docs, creating skills, publishing plugins, testing model/provider setups, reporting bugs, sharing workflows, or contributing core improvements. Start with the [Contributing guide](./docs/guides/contribution.md), browse the [Plugin Hub](https://www.agent-zero.ai/p/docs/plugins/#plugin-hub), or bring ideas to Discord.
+
+## Community and Support
+
+- [Discord](https://discord.gg/B8KZKNsPpj) for live discussion and help.
+- [Skool Community](https://www.skool.com/agent-zero) for community learning.
+- [YouTube](https://www.youtube.com/@AgentZeroFW) for demos and tutorials.
+- [X](https://x.com/Agent0ai), [LinkedIn](https://www.linkedin.com/company/109758317), and [Warpcast](https://warpcast.com/agent-zero) for updates.
+- [GitHub Issues](https://github.com/agent0ai/agent-zero/issues) for bugs and feature requests.
+
+[Space Agent](https://github.com/agent0ai/space-agent) is a related project from the Agent Zero team.
+
+Agent Zero is available under the [MIT License](./LICENSE).
+
+## Safety Model
+
+Agent Zero is powerful because it can use a real environment.
+
+- Keep it running inside Docker or another isolated environment.
+- Do not mount your entire home directory unless you understand the risk.
+- Give Launcher or A0 CLI permission to edit files and run commands only when you trust the connected Instance.
+- Store credentials in project secrets or settings, not in prompts or public files.
+- Review actions that touch accounts, money, production systems, or private data.
+- Keep backups for important workspaces.

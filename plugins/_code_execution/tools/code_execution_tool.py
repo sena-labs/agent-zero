@@ -1,10 +1,12 @@
 import asyncio
+import errno
 from dataclasses import dataclass
 import re
 import shlex
 import time
 
-from helpers.tool import Tool, Response
+from helpers.tool import Tool, Response, coerce_bool
+from helpers.errors import RepairableException
 from helpers import files, rfc_exchange, projects, runtime, secrets, settings
 from helpers.print_style import PrintStyle
 from helpers.strings import truncate_text as truncate_text_string
@@ -13,6 +15,27 @@ from helpers import plugins
 
 from plugins._code_execution.helpers.shell_local import LocalInteractiveSession
 from plugins._code_execution.helpers.shell_ssh import SSHInteractiveSession
+
+
+def _is_closed_pty_error(exc: BaseException) -> bool:
+    if isinstance(exc, RuntimeError):
+        message = str(exc)
+        if "TTYSpawn PTY is closed" in message or "TTYSpawn process has exited" in message:
+            return True
+    if isinstance(exc, OSError) and exc.errno in (errno.EBADF, errno.EIO, errno.EINVAL):
+        return True
+    cause = getattr(exc, "__cause__", None)
+    if cause and cause is not exc:
+        return _is_closed_pty_error(cause)
+    return False
+
+
+def _group_multiline_command(command: str, powershell: bool = False) -> str:
+    body = command.rstrip("\n")
+    if "\n" not in body:
+        return body
+    opener = ". {" if powershell else "{"
+    return f"{opener}\n{body}\n}}"
 
 
 @dataclass
@@ -31,13 +54,29 @@ class State:
 class CodeExecution(Tool):
 
     async def execute(self, **kwargs) -> Response:
+        from helpers.parallel_tools import get_parallel_worker_job
 
+        job = get_parallel_worker_job(self.agent)
+        try:
+            return await self._execute(job)
+        finally:
+            state = getattr(self, "state", None)
+            if job and state:
+                for shell in state.shells.values():
+                    await shell.session.close()
+
+    async def _execute(self, job) -> Response:
         await self.agent.handle_intervention()  # wait for intervention and handle it, if paused
 
         runtime_arg = self.args.get("runtime", "").lower().strip()
+        if runtime_arg in {"terminal", "python", "nodejs"} and not isinstance(self.args.get("code"), str):
+            received = type(self.args["code"]).__name__ if "code" in self.args else "missing"
+            raise RepairableException(
+                f"code_execution_tool requires code to be a string for runtime {runtime_arg}; received {received}"
+            )
         session = int(self.args.get("session", 0))
-        self.allow_running = bool(self.args.get("allow_running", False))
-        reset = bool(self.args.get("reset", False) or runtime_arg == "reset")
+        self.allow_running = coerce_bool(self.args.get("allow_running", False), False)
+        reset = coerce_bool(self.args.get("reset", False), False) or runtime_arg == "reset"
 
         cfg = _get_config(self.agent)
 
@@ -63,6 +102,14 @@ class CodeExecution(Tool):
             response = self.agent.read_prompt(
                 "fw.code.runtime_wrong.md", runtime=runtime_arg
             )
+
+        if job and runtime_arg in {"terminal", "python", "nodejs"}:
+            while self.state.shells[session].running:
+                job.result = response
+                response = await self.get_terminal_output(
+                    cfg, session=session, reset_full_output=False,
+                    timeouts=cfg["output_timeouts"],
+                )
 
         if not response:
             response = self.agent.read_prompt(
@@ -127,7 +174,11 @@ class CodeExecution(Tool):
                 shell = LocalInteractiveSession(cwd=cwd)
 
             shells[session] = ShellWrap(id=session, session=shell, running=False)
-            await shell.connect()
+            try:
+                await shell.connect()
+            except BaseException:
+                await shell.close()
+                raise
 
         self.state = State(shells=shells, ssh_enabled=ssh_enabled)
         self.agent.set_data("_cet_state", self.state)
@@ -153,6 +204,9 @@ class CodeExecution(Tool):
             + self.format_command_for_output(command)
             + "\n\n"
         )
+        command = _group_multiline_command(
+            command, powershell=runtime.is_windows() and not cfg["ssh_enabled"]
+        )
         return await self.terminal_session(cfg, session, command, reset, prefix)
 
     async def terminal_session(
@@ -166,6 +220,11 @@ class CodeExecution(Tool):
         if not self.allow_running:
             if response := await self.handle_running_session(cfg, session):
                 return response
+
+        # A strict-mode command can terminate the persistent shell itself.
+        # Recreate such a session lazily before accepting the next command.
+        if self.state.shells[session].session.is_terminated():
+            await self.prepare_state(cfg, reset=True, session=session)
 
         # try again on lost connection
         for i in range(2):
@@ -194,12 +253,12 @@ class CodeExecution(Tool):
                 )
 
             except Exception as e:
-                if i == 1:
-                    PrintStyle.error(str(e))
+                if _is_closed_pty_error(e) and i == 0:
+                    PrintStyle.warning(f"Terminal session {session} was closed; resetting and retrying once.")
                     await self.prepare_state(cfg, reset=True, session=session)
                     continue
-                else:
-                    raise e
+                PrintStyle.error(str(e))
+                raise
 
     def format_command_for_output(self, command: str):
         short_cmd = command[:250]
@@ -216,7 +275,7 @@ class CodeExecution(Tool):
         first_output_timeout=30,
         between_output_timeout=15,
         dialog_timeout=5,
-        max_exec_timeout=180,
+        max_exec_timeout=240,
         sleep_time=0.5,
         prefix="",
         timeouts: dict | None = None,
@@ -245,9 +304,19 @@ class CodeExecution(Tool):
 
         while True:
             await asyncio.sleep(sleep_time)
-            full_output, partial_output = await self.state.shells[session].session.read_output(
-                timeout=1, reset_full_output=reset_full_output
-            )
+            try:
+                full_output, partial_output = await self.state.shells[session].session.read_output(
+                    timeout=1, reset_full_output=reset_full_output
+                )
+            except Exception as e:
+                if _is_closed_pty_error(e):
+                    await self.prepare_state(cfg, reset=True, session=session)
+                    self.mark_session_idle(session)
+                    sysinfo = "Terminal session was closed and has been reset. Please run the command again."
+                    response = self.agent.read_prompt("fw.code.info.md", info=sysinfo)
+                    self.log.update(content=prefix + response)
+                    return response
+                raise
             reset_full_output = False  # only reset once
 
             await self.agent.handle_intervention()
@@ -256,12 +325,32 @@ class CodeExecution(Tool):
             if partial_output:
                 PrintStyle(font_color="#85C1E9").stream(partial_output)
                 truncated_output = self.fix_full_output(full_output)
-                self.set_progress(truncated_output)
+                await self.set_progress(truncated_output)
                 heading = self.get_heading_from_output(truncated_output, 0)
                 self.log.update(content=prefix + truncated_output, heading=heading)
                 last_output_time = now
                 got_output = True
 
+            # ``set -e``, ``exit``, or a lost SSH channel can end the managed
+            # shell without ever producing another prompt. Treat that process
+            # or channel termination as a definitive command end.
+            shell = self.state.shells[session].session
+            if shell.is_terminated():
+                exit_code = shell.get_exit_code()
+                status = f" with exit code {exit_code}" if exit_code is not None else ""
+                sysinfo = self.agent.read_prompt(
+                    "fw.code.shell_exit.md", status=status
+                )
+                response = self.agent.read_prompt("fw.code.info.md", info=sysinfo)
+                if truncated_output:
+                    response = truncated_output + "\n\n" + response
+                PrintStyle.warning(sysinfo)
+                heading = self.get_heading_from_output(truncated_output, 0, True)
+                self.log.update(content=prefix + response, heading=heading)
+                self.mark_session_idle(session)
+                return response
+
+            if partial_output:
                 # Check for shell prompt at the end of output
                 last_lines = (
                     truncated_output.splitlines()[-3:] if truncated_output else []
@@ -364,12 +453,23 @@ class CodeExecution(Tool):
         prompt_patterns = cfg["prompt_patterns"]
         dialog_patterns = cfg["dialog_patterns"]
 
-        full_output, _ = await self.state.shells[session].session.read_output(
-            timeout=1, reset_full_output=reset_full_output
-        )
+        try:
+            full_output, _ = await self.state.shells[session].session.read_output(
+                timeout=1, reset_full_output=reset_full_output
+            )
+        except Exception as e:
+            if _is_closed_pty_error(e):
+                await self.prepare_state(cfg, reset=True, session=session)
+                self.mark_session_idle(session)
+                return None
+            raise
         truncated_output = self.fix_full_output(full_output)
-        self.set_progress(truncated_output)
+        await self.set_progress(truncated_output)
         heading = self.get_heading_from_output(truncated_output, 0)
+
+        if self.state.shells[session].session.is_terminated():
+            self.mark_session_idle(session)
+            return None
 
         last_lines = (
             truncated_output.splitlines()[-3:] if truncated_output else []
@@ -517,8 +617,8 @@ def _get_config(agent) -> dict:
         "ssh_port": int(cfg.get("ssh_port", 55022)),
         "ssh_user": str(cfg.get("ssh_user", "root")),
         "ssh_pass": str(cfg.get("ssh_pass", "")),
-        "code_exec_timeouts": _parse_timeouts(cfg, "code_exec", (30, 15, 180, 5)),
-        "output_timeouts": _parse_timeouts(cfg, "output", (90, 45, 300, 5)),
+        "code_exec_timeouts": _parse_timeouts(cfg, "code_exec", (30, 15, 240, 5)),
+        "output_timeouts": _parse_timeouts(cfg, "output", (120, 60, 600, 5)),
         "prompt_patterns": _parse_patterns(cfg.get("prompt_patterns", "")),
         "dialog_patterns": _parse_patterns(cfg.get("dialog_patterns", ""), re.IGNORECASE),
     }
